@@ -58,9 +58,14 @@ h1 {
     transition: background-color 0.2s, border-color 0.2s;
 }
 
-.icon-button:hover {
+.icon-button:hover:not(:disabled) {
     background: #eee4da;
     border-color: #bbada0;
+}
+
+.icon-button:disabled {
+    cursor: not-allowed;
+    opacity: 0.45;
 }
 
 .icon-button img {
@@ -131,8 +136,11 @@ h1 {
     border-radius: 6px;
     font-size: 2rem;
     font-weight: 700;
-    animation: tile-appear 0.15s ease;
     transition: transform 0.15s ease, background-color 0.15s ease;
+}
+
+.tile--new {
+    animation: tile-appear 0.15s ease;
 }
 
 .tile--2 {

@@ -90,7 +90,7 @@ function collapseLine(line) {
 
 export function move(state, direction) {
     const directions = ["left", "right", "up", "down"];
-    const idle = { state, gained: 0, changed: false };
+    const idle = { state, boardAfterMove: state.board, gained: 0, changed: false };
 
     if (!directions.includes(direction)) {
         return idle;
@@ -123,6 +123,7 @@ export function move(state, direction) {
             board: addRandomTiles(next, count),
             score: state.score + gained,
         },
+        boardAfterMove: next,
         gained,
         changed: true,
     };
