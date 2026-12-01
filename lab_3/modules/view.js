@@ -1,4 +1,5 @@
 import { createGame, hasMoves, move } from "./game.js";
+import { loadGame, saveGame } from "./data.js";
 
 const ANIMATION_MS = 150;
 
@@ -12,10 +13,12 @@ const gameOverRestartButton = document.getElementById("game-over-restart-btn");
 
 const cells = [];
 const tileElements = new Map();
-
 let tileLayer;
-let state = createGame();
-let history = [];
+
+const savedGame = loadGame();
+let state = savedGame ? savedGame.game : createGame();
+let history = savedGame ? savedGame.history : [];
+
 let isAnimating = false;
 let animationTimer = null;
 let pendingEffects = null;
@@ -191,6 +194,7 @@ function performMove(direction) {
 
     history.push({ board: [...before], score: state.score });
     state = result.state;
+    saveGame(state, history);
     animateMove(result, getEffects(result));
 }
 
@@ -205,6 +209,7 @@ function undo() {
     }
 
     state = history.pop();
+    saveGame(state, history);
     render();
 }
 
@@ -218,6 +223,7 @@ function startNewGame() {
     history = [];
     isAnimating = false;
     pendingEffects = null;
+    saveGame(state, history);
 
     const spawned = new Set();
 
@@ -323,4 +329,5 @@ state.board.forEach((value, index) => {
 });
 
 setupEventListeners();
+saveGame(state, history);
 render({ spawned: initialSpawned, merged: new Set() });
