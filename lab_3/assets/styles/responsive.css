@@ -97,8 +97,8 @@
     }
 
     .board {
-        gap: 8px;
-        padding: 8px;
+        --board-gap: 8px;
+        --board-padding: 8px;
     }
 
     .tile {

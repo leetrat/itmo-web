@@ -57,8 +57,11 @@ function lineIndices(direction, line) {
     return indices;
 }
 
-function collapseLine(line) {
-    let working = line.filter((value) => value !== 0);
+function collapseLine(entries, indices) {
+    let working = entries.map((entry) => ({
+        value: entry.value,
+        sources: [{ from: entry.from, value: entry.value }],
+    }));
     let gained = 0;
     let merged = true;
 
@@ -67,14 +70,19 @@ function collapseLine(line) {
         const next = [];
 
         for (let position = 0; position < working.length; position += 1) {
-            if (working[position] === working[position + 1]) {
-                const value = working[position] * 2;
-                next.push(value);
-                gained += value;
+            const current = working[position];
+            const following = working[position + 1];
+
+            if (following && current.value === following.value) {
+                next.push({
+                    value: current.value * 2,
+                    sources: [...current.sources, ...following.sources],
+                });
+                gained += current.value * 2;
                 position += 1;
                 merged = true;
             } else {
-                next.push(working[position]);
+                next.push(current);
             }
         }
 
@@ -82,31 +90,57 @@ function collapseLine(line) {
     }
 
     while (working.length < SIZE) {
-        working.push(0);
+        working.push({ value: 0, sources: [] });
     }
 
-    return { line: working, gained };
+    const line = working.map((entry) => entry.value);
+    const moves = [];
+
+    working.forEach((entry, position) => {
+        if (entry.sources.length === 0) {
+            return;
+        }
+
+        const to = indices[position];
+
+        entry.sources.forEach((source, sourcePosition) => {
+            moves.push({
+                from: source.from,
+                to,
+                value: source.value,
+                merged: entry.sources.length > 1 && sourcePosition === 0,
+                removed: sourcePosition > 0,
+            });
+        });
+    });
+
+    return { line, moves, gained };
 }
 
 export function move(state, direction) {
     const directions = ["left", "right", "up", "down"];
-    const idle = { state, boardAfterMove: state.board, gained: 0, changed: false };
+    const idle = { state, boardAfterMove: state.board, gained: 0, changed: false, moves: [] };
 
     if (!directions.includes(direction)) {
         return idle;
     }
 
     const next = [...state.board];
+    const moves = [];
     let gained = 0;
 
     for (let line = 0; line < SIZE; line += 1) {
         const indices = lineIndices(direction, line);
-        const collapsed = collapseLine(indices.map((index) => state.board[index]));
+        const entries = indices
+            .map((index) => ({ value: state.board[index], from: index }))
+            .filter((entry) => entry.value !== 0);
+        const collapsed = collapseLine(entries, indices);
 
         indices.forEach((index, position) => {
             next[index] = collapsed.line[position];
         });
 
+        moves.push(...collapsed.moves);
         gained += collapsed.gained;
     }
 
@@ -126,6 +160,7 @@ export function move(state, direction) {
         boardAfterMove: next,
         gained,
         changed: true,
+        moves,
     };
 }
 

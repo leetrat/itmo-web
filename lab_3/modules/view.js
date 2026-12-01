@@ -1,5 +1,7 @@
 import { createGame, hasMoves, move } from "./game.js";
 
+const ANIMATION_MS = 150;
+
 const board = document.getElementById("board");
 const scoreElement = document.getElementById("score");
 const undoButton = document.getElementById("undo-btn");
@@ -9,9 +11,14 @@ const gameOverDialog = document.getElementById("game-over");
 const gameOverRestartButton = document.getElementById("game-over-restart-btn");
 
 const cells = [];
+const tileElements = new Map();
 
+let tileLayer;
 let state = createGame();
 let history = [];
+let isAnimating = false;
+let animationTimer = null;
+let pendingEffects = null;
 
 if (board) {
     const fragment = document.createDocumentFragment();
@@ -23,11 +30,68 @@ if (board) {
         fragment.appendChild(cell);
     }
 
-    board.appendChild(fragment);
+    tileLayer = document.createElement("div");
+    tileLayer.className = "tile-layer";
+    board.append(fragment, tileLayer);
 }
 
-function isGameOver() {
-    return !hasMoves(state);
+function setTilePosition(element, index) {
+    element.dataset.index = String(index);
+    element.style.setProperty("--row", String(Math.floor(index / 4)));
+    element.style.setProperty("--col", String(index % 4));
+}
+
+function createTile(index, value) {
+    const tile = document.createElement("div");
+    tile.className = `tile tile--${value}`;
+    tile.textContent = String(value);
+    setTilePosition(tile, index);
+    tileLayer.appendChild(tile);
+    tileElements.set(index, tile);
+    return tile;
+}
+
+function clearTiles() {
+    tileElements.clear();
+
+    if (tileLayer) {
+        tileLayer.replaceChildren();
+    }
+}
+
+function renderTiles(values, effects = {}) {
+    const spawned = effects.spawned ?? new Set();
+    const merged = effects.merged ?? new Set();
+
+    clearTiles();
+
+    values.forEach((value, index) => {
+        if (value === 0) {
+            return;
+        }
+
+        const tile = createTile(index, value);
+
+        if (spawned.has(index)) {
+            tile.classList.add("tile--new");
+        }
+
+        if (merged.has(index)) {
+            tile.classList.add("tile--merged");
+        }
+    });
+}
+
+function updateScore() {
+    if (scoreElement) {
+        scoreElement.textContent = String(state.score);
+    }
+}
+
+function updateUndo() {
+    if (undoButton) {
+        undoButton.disabled = isAnimating || history.length === 0 || !hasMoves(state);
+    }
 }
 
 function hideGameOverOverlay() {
@@ -42,70 +106,79 @@ export function showGameOverOverlay() {
     }
 }
 
-function render(effects = {}) {
-    const spawned = effects.spawned ?? new Set();
-    const merged = effects.merged ?? new Set();
-
-    if (scoreElement) {
-        scoreElement.textContent = String(state.score);
-    }
-
-    cells.forEach((cell, index) => {
-        cell.replaceChildren();
-
-        const value = state.board[index];
-
-        if (value === 0) {
-            return;
-        }
-
-        const tile = document.createElement("div");
-        tile.className = `tile tile--${value}`;
-        tile.textContent = String(value);
-
-        if (spawned.has(index)) {
-            tile.classList.add("tile--new");
-        }
-
-        if (merged.has(index)) {
-            tile.classList.add("tile--merged");
-        }
-
-        cell.appendChild(tile);
-    });
-
-    if (undoButton) {
-        undoButton.disabled = history.length === 0 || isGameOver();
-    }
-
-    if (isGameOver()) {
-        showGameOverOverlay();
-    } else {
+function updateOverlay() {
+    if (hasMoves(state)) {
         hideGameOverOverlay();
+    } else {
+        showGameOverOverlay();
     }
 }
 
-function getEffects(before, afterMove, afterSpawn) {
+function render(effects = {}) {
+    renderTiles(state.board, effects);
+    updateScore();
+    updateUndo();
+    updateOverlay();
+}
+
+function dedupeMoves(moves) {
+    const unique = new Map();
+
+    moves.forEach((item) => {
+        unique.set(item.from, item);
+    });
+
+    return [...unique.values()];
+}
+
+function getEffects(result) {
     const spawned = new Set();
     const merged = new Set();
 
-    afterSpawn.forEach((value, index) => {
-        if (value === 0) {
-            return;
+    result.moves.forEach((item) => {
+        if (item.merged || item.removed) {
+            merged.add(item.to);
         }
+    });
 
-        if (afterMove[index] === 0) {
+    state.board.forEach((value, index) => {
+        if (value !== 0 && result.boardAfterMove[index] === 0) {
             spawned.add(index);
-        } else if (value > afterMove[index]) {
-            merged.add(index);
         }
     });
 
     return { spawned, merged };
 }
 
+function finishAnimation() {
+    animationTimer = null;
+    isAnimating = false;
+    render(pendingEffects ?? {});
+    pendingEffects = null;
+}
+
+function animateMove(result, effects) {
+    pendingEffects = effects;
+
+    dedupeMoves(result.moves).forEach((item) => {
+        const tile = tileElements.get(item.from);
+
+        if (!tile) {
+            return;
+        }
+
+        tileElements.delete(item.from);
+        tileElements.set(item.to, tile);
+        setTilePosition(tile, item.to);
+    });
+
+    updateScore();
+    isAnimating = true;
+    animationTimer = setTimeout(() => finishAnimation(), ANIMATION_MS);
+}
+
 function performMove(direction) {
-    if (isGameOver() || document.querySelector("dialog[open]")) {
+    if (isAnimating || !hasMoves(state) || document.querySelector("dialog[open]")) {
         return;
     }
 
@@ -118,13 +191,17 @@ function performMove(direction) {
 
     history.push({ board: [...before], score: state.score });
     state = result.state;
-
-    render(getEffects(before, result.boardAfterMove, state.board));
+    animateMove(result, getEffects(result));
 }
 
 function undo() {
-    if (history.length === 0 || isGameOver()) {
+    if (isAnimating || history.length === 0 || !hasMoves(state)) {
         return;
+    }
+
+    if (animationTimer !== null) {
+        clearTimeout(animationTimer);
+        animationTimer = null;
     }
 
     state = history.pop();
@@ -132,8 +209,15 @@ function undo() {
 }
 
 function startNewGame() {
+    if (animationTimer !== null) {
+        clearTimeout(animationTimer);
+        animationTimer = null;
+    }
+
     state = createGame();
     history = [];
+    isAnimating = false;
+    pendingEffects = null;
 
     const spawned = new Set();
 
@@ -215,6 +299,15 @@ function setupEventListeners() {
             { passive: true }
         );
     }
+
+    window.addEventListener("resize", () => {
+        if (isAnimating) {
+            if (animationTimer !== null) {
+                clearTimeout(animationTimer);
+            }
+            finishAnimation();
+        }
+    });
 
     undoButton?.addEventListener("click", undo);
     overlayRestartButton?.addEventListener("click", startNewGame);
