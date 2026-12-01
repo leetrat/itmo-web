@@ -1,18 +1,33 @@
 import { createGame, hasMoves, move } from "./game.js";
-import { loadGame, saveGame } from "./data.js";
+import { addLeaderboardEntry, loadGame, loadLeaderboard, saveGame } from "./data.js";
 
 const ANIMATION_MS = 150;
+const SWIPE_MIN_DISTANCE = 30;
 
-const board = document.getElementById("board");
-const scoreElement = document.getElementById("score");
-const undoButton = document.getElementById("undo-btn");
-const overlay = document.getElementById("game-over-overlay");
-const overlayRestartButton = document.getElementById("overlay-restart-btn");
-const gameOverDialog = document.getElementById("game-over");
-const gameOverRestartButton = document.getElementById("game-over-restart-btn");
+const elements = {
+    board: document.getElementById("board"),
+    score: document.getElementById("score"),
+    undoButton: document.getElementById("undo-btn"),
+    overlay: document.getElementById("game-over-overlay"),
+    overlayRestartButton: document.getElementById("overlay-restart-btn"),
+    leaderboardButton: document.getElementById("leaderboard-btn"),
+    leaderboardDialog: document.getElementById("leaderboard"),
+    leaderboardCloseButton: document.getElementById("leaderboard-close-btn"),
+    leaderboardBody: document.getElementById("leaderboard-body"),
+    playerNameInput: document.getElementById("player-name"),
+    saveScoreButton: document.getElementById("overlay-save-btn"),
+};
+
+const keyDirections = {
+    ArrowUp: "up",
+    ArrowRight: "right",
+    ArrowDown: "down",
+    ArrowLeft: "left",
+};
 
 const cells = [];
 const tileElements = new Map();
+
 let tileLayer;
 
 const savedGame = loadGame();
@@ -23,7 +38,36 @@ let isAnimating = false;
 let animationTimer = null;
 let pendingEffects = null;
 
-if (board) {
+function hasOpenDialog() {
+    return Boolean(document.querySelector("dialog[open]"));
+}
+
+function stopAnimation() {
+    if (animationTimer !== null) {
+        clearTimeout(animationTimer);
+        animationTimer = null;
+    }
+
+    isAnimating = false;
+}
+
+function spawnedIndices(board) {
+    const spawned = new Set();
+
+    board.forEach((value, index) => {
+        if (value !== 0) {
+            spawned.add(index);
+        }
+    });
+
+    return spawned;
+}
+
+function buildBoard() {
+    if (!elements.board) {
+        return;
+    }
+
     const fragment = document.createDocumentFragment();
 
     for (let index = 0; index < 16; index += 1) {
@@ -35,7 +79,7 @@ if (board) {
 
     tileLayer = document.createElement("div");
     tileLayer.className = "tile-layer";
-    board.append(fragment, tileLayer);
+    elements.board.append(fragment, tileLayer);
 }
 
 function setTilePosition(element, index) {
@@ -56,16 +100,10 @@ function createTile(index, value) {
 
 function clearTiles() {
     tileElements.clear();
-
-    if (tileLayer) {
-        tileLayer.replaceChildren();
-    }
+    tileLayer?.replaceChildren();
 }
 
-function renderTiles(values, effects = {}) {
-    const spawned = effects.spawned ?? new Set();
-    const merged = effects.merged ?? new Set();
-
+function renderTiles(values, effects) {
     clearTiles();
 
     values.forEach((value, index) => {
@@ -75,56 +113,53 @@ function renderTiles(values, effects = {}) {
 
         const tile = createTile(index, value);
 
-        if (spawned.has(index)) {
+        if (effects.spawned.has(index)) {
             tile.classList.add("tile--new");
         }
 
-        if (merged.has(index)) {
+        if (effects.merged.has(index)) {
             tile.classList.add("tile--merged");
         }
     });
 }
 
 function updateScore() {
-    if (scoreElement) {
-        scoreElement.textContent = String(state.score);
+    if (elements.score) {
+        elements.score.textContent = String(state.score);
     }
 }
 
 function updateUndo() {
-    if (undoButton) {
-        undoButton.disabled = isAnimating || history.length === 0 || !hasMoves(state);
+    if (elements.undoButton) {
+        elements.undoButton.disabled = isAnimating || history.length === 0 || !hasMoves(state);
     }
 }
 
-function hideGameOverOverlay() {
-    if (overlay) {
-        overlay.hidden = true;
+function setOverlayVisible(visible) {
+    if (elements.overlay) {
+        elements.overlay.hidden = !visible;
     }
 }
 
 export function showGameOverOverlay() {
-    if (overlay) {
-        overlay.hidden = false;
-    }
+    setOverlayVisible(true);
 }
 
 function updateOverlay() {
-    if (hasMoves(state)) {
-        hideGameOverOverlay();
-    } else {
-        showGameOverOverlay();
-    }
+    setOverlayVisible(!hasMoves(state));
 }
 
-function render(effects = {}) {
-    renderTiles(state.board, effects);
+function render(effects = { spawned: new Set(), merged: new Set() }) {
+    renderTiles(state.board, {
+        spawned: effects.spawned ?? new Set(),
+        merged: effects.merged ?? new Set(),
+    });
     updateScore();
     updateUndo();
     updateOverlay();
 }
 
-function dedupeMoves(moves) {
+function uniqueMoves(moves) {
     const unique = new Map();
 
     moves.forEach((item) => {
@@ -135,7 +170,7 @@ function dedupeMoves(moves) {
 }
 
 function getEffects(result) {
-    const spawned = new Set();
+    const spawned = spawnedIndices(state.board);
     const merged = new Set();
 
     result.moves.forEach((item) => {
@@ -145,8 +180,8 @@ function getEffects(result) {
     });
 
     state.board.forEach((value, index) => {
-        if (value !== 0 && result.boardAfterMove[index] === 0) {
-            spawned.add(index);
+        if (value !== 0 && result.boardAfterMove[index] !== 0) {
+            spawned.delete(index);
         }
     });
 
@@ -154,16 +189,17 @@ function getEffects(result) {
 }
 
 function finishAnimation() {
-    animationTimer = null;
-    isAnimating = false;
-    render(pendingEffects ?? {});
+    const effects = pendingEffects ?? {};
+
+    stopAnimation();
     pendingEffects = null;
+    render(effects);
 }
 
 function animateMove(result, effects) {
     pendingEffects = effects;
 
-    dedupeMoves(result.moves).forEach((item) => {
+    uniqueMoves(result.moves).forEach((item) => {
         const tile = tileElements.get(item.from);
 
         if (!tile) {
@@ -177,20 +213,18 @@ function animateMove(result, effects) {
 
     updateScore();
     isAnimating = true;
-    animationTimer = setTimeout(() => finishAnimation(), ANIMATION_MS);
+    animationTimer = setTimeout(finishAnimation, ANIMATION_MS);
 }
 
 function performMove(direction) {
-    if (isAnimating || !hasMoves(state) || document.querySelector("dialog[open]")) {
+    if (isAnimating || !hasMoves(state) || hasOpenDialog())
         return;
-    }
 
     const before = state.board;
     const result = move(state, direction);
 
-    if (!result.changed) {
+    if (!result.changed)
         return;
-    }
 
     history.push({ board: [...before], score: state.score });
     state = result.state;
@@ -199,75 +233,151 @@ function performMove(direction) {
 }
 
 function undo() {
-    if (isAnimating || history.length === 0 || !hasMoves(state)) {
+    if (isAnimating || history.length === 0 || !hasMoves(state))
         return;
-    }
 
-    if (animationTimer !== null) {
-        clearTimeout(animationTimer);
-        animationTimer = null;
-    }
-
+    stopAnimation();
     state = history.pop();
     saveGame(state, history);
     render();
 }
 
-function startNewGame() {
-    if (animationTimer !== null) {
-        clearTimeout(animationTimer);
-        animationTimer = null;
-    }
+function resetScoreSave() {
+  if (!elements.playerNameInput)
+      return;
 
-    state = createGame();
-    history = [];
-    isAnimating = false;
-    pendingEffects = null;
-    saveGame(state, history);
+    elements.playerNameInput.value = "";
+    elements.playerNameInput.classList.remove("saved");
+    elements.playerNameInput.readOnly = false;
 
-    const spawned = new Set();
+    if (elements.saveScoreButton)
+        elements.saveScoreButton.disabled = false;
+}
 
-    state.board.forEach((value, index) => {
-        if (value !== 0) {
-            spawned.add(index);
-        }
+function saveScore() {
+    if (!elements.playerNameInput || elements.playerNameInput.readOnly)
+        return;
+
+    const name = elements.playerNameInput.value.trim();
+
+    if (!name)
+        return;
+
+    addLeaderboardEntry({
+        name,
+        score: state.score,
+        date: new Date().toLocaleDateString("ru-RU"),
     });
 
+    elements.playerNameInput.value = "Сохранено!";
+    elements.playerNameInput.classList.add("saved");
+    elements.playerNameInput.readOnly = true;
+
+    if (elements.saveScoreButton)
+        elements.saveScoreButton.disabled = true;
+}
+
+function createLeaderboardRow(entry) {
+    const row = document.createElement("tr");
+
+    [entry.name, String(entry.score), entry.date].forEach((value) => {
+        const cell = document.createElement("td");
+        cell.textContent = value;
+        row.appendChild(cell);
+    });
+
+    return row;
+}
+
+function renderLeaderboard() {
+    if (!elements.leaderboardBody)
+        return;
+
+    const entries = loadLeaderboard();
+    elements.leaderboardBody.replaceChildren();
+
+    if (entries.length === 0) {
+        const row = document.createElement("tr");
+        const cell = document.createElement("td");
+        cell.colSpan = 3;
+        cell.textContent = "Рекордов пока нет";
+        row.appendChild(cell);
+        elements.leaderboardBody.appendChild(row);
+        return;
+    }
+
+    entries.forEach((entry) => {
+        elements.leaderboardBody.appendChild(createLeaderboardRow(entry));
+    });
+}
+
+function openLeaderboard() {
+    renderLeaderboard();
+
+    if (elements.leaderboardDialog && !elements.leaderboardDialog.open)
+        elements.leaderboardDialog.showModal();
+}
+
+function closeLeaderboard() {
+    elements.leaderboardDialog?.close();
+}
+
+function startNewGame() {
+    stopAnimation();
+    pendingEffects = null;
+    resetScoreSave();
+    state = createGame();
+    history = [];
+    saveGame(state, history);
+
     document.querySelectorAll("dialog[open]").forEach((dialog) => dialog.close());
-    render({ spawned, merged: new Set() });
+    render({ spawned: spawnedIndices(state.board), merged: new Set() });
 }
 
 function setupEventListeners() {
-    const keyDirections = {
-        ArrowUp: "up",
-        ArrowRight: "right",
-        ArrowDown: "down",
-        ArrowLeft: "left",
-    };
+    // клавиатура
+    (() => {
+        window.addEventListener("keydown", (event) => {
+            const direction = keyDirections[event.key];
 
-    window.addEventListener("keydown", (event) => {
-        const direction = keyDirections[event.key];
+            if (!direction || hasOpenDialog()) {
+                return;
+            }
 
-        if (!direction || document.querySelector("dialog[open]")) {
+            if (event.target instanceof HTMLInputElement || event.target instanceof HTMLTextAreaElement) {
+                return;
+            }
+
+            event.preventDefault();
+            performMove(direction);
+        });
+    })();
+
+    // кнопки
+    (() => {
+        document.querySelectorAll(".mobile-controls button").forEach((button) => {
+            button.addEventListener("click", () => performMove(button.dataset.direction));
+        });
+    })();
+
+    // свайпы
+    (() => {
+        if (!elements.board)
             return;
-        }
 
-        if (event.target instanceof HTMLInputElement || event.target instanceof HTMLTextAreaElement) {
-            return;
-        }
+        const getSwipeDirection = (deltaX, deltaY) => {
+            if (Math.max(Math.abs(deltaX), Math.abs(deltaY)) < SWIPE_MIN_DISTANCE)
+                return null;
 
-        event.preventDefault();
-        performMove(direction);
-    });
+            if (Math.abs(deltaX) > Math.abs(deltaY))
+                return deltaX > 0 ? "right" : "left";
 
-    document.querySelectorAll(".mobile-controls button").forEach((button) => {
-        button.addEventListener("click", () => performMove(button.dataset.direction));
-    });
+            return deltaY > 0 ? "down" : "up";
+        };
 
-    if (board) {
         let touchStart = null;
 
-        board.addEventListener(
+        elements.board.addEventListener(
             "touchstart",
             (event) => {
                 const touch = event.touches[0];
@@ -276,7 +386,7 @@ function setupEventListeners() {
             { passive: true }
         );
 
-        board.addEventListener(
+        elements.board.addEventListener(
             "touchend",
             (event) => {
                 if (!touchStart) {
@@ -284,50 +394,42 @@ function setupEventListeners() {
                 }
 
                 const touch = event.changedTouches[0];
-                const deltaX = touch.clientX - touchStart.x;
-                const deltaY = touch.clientY - touchStart.y;
+                const direction = getSwipeDirection(
+                    touch.clientX - touchStart.x,
+                    touch.clientY - touchStart.y
+                );
                 touchStart = null;
 
-                if (Math.max(Math.abs(deltaX), Math.abs(deltaY)) < 30) {
-                    return;
+                if (direction) {
+                    performMove(direction);
                 }
-
-                let direction;
-
-                if (Math.abs(deltaX) > Math.abs(deltaY)) {
-                    direction = deltaX > 0 ? "right" : "left";
-                } else {
-                    direction = deltaY > 0 ? "down" : "up";
-                }
-
-                performMove(direction);
             },
             { passive: true }
         );
-    }
+    })();
 
-    window.addEventListener("resize", () => {
-        if (isAnimating) {
-            if (animationTimer !== null) {
-                clearTimeout(animationTimer);
+    // ресайз
+    (() => {
+        window.addEventListener("resize", () => {
+            if (isAnimating) {
+                finishAnimation();
             }
-            finishAnimation();
+        });
+    })();
+
+    elements.undoButton?.addEventListener("click", undo);
+    elements.overlayRestartButton?.addEventListener("click", startNewGame);
+    elements.saveScoreButton?.addEventListener("click", saveScore);
+    elements.leaderboardButton?.addEventListener("click", openLeaderboard);
+    elements.leaderboardCloseButton?.addEventListener("click", closeLeaderboard);
+    elements.leaderboardDialog?.addEventListener("click", (event) => {
+        if (event.target === elements.leaderboardDialog) {
+            closeLeaderboard();
         }
     });
-
-    undoButton?.addEventListener("click", undo);
-    overlayRestartButton?.addEventListener("click", startNewGame);
-    gameOverRestartButton?.addEventListener("click", startNewGame);
 }
 
-const initialSpawned = new Set();
-
-state.board.forEach((value, index) => {
-    if (value !== 0) {
-        initialSpawned.add(index);
-    }
-});
-
+buildBoard();
 setupEventListeners();
 saveGame(state, history);
-render({ spawned: initialSpawned, merged: new Set() });
+render({ spawned: spawnedIndices(state.board), merged: new Set() });

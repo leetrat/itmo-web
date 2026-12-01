@@ -40,8 +40,14 @@
         <div class="board-wrapper">
             <div class="board" id="board" aria-label="Игровое поле"></div>
             <div class="game-over-overlay" id="game-over-overlay" hidden>
+                <p class="game-over-title">Игра окончена</p>
+                <div class="save-score">
+                    <input id="player-name" type="text" placeholder="Введите никнейм" maxlength="20" autocomplete="off" aria-label="Никнейм">
+                    <button type="button" id="overlay-save-btn" class="save-button" aria-label="Сохранить результат" title="Сохранить результат">
+                        <img src="assets/images/floppy.svg" alt="">
+                    </button>
+                </div>
                 <button type="button" id="overlay-restart-btn">Начать заново</button>
-                <button type="button" id="overlay-save-btn">Записать в лидерборд</button>
             </div>
         </div>
 
@@ -53,21 +59,10 @@
         </div>
     </main>
 
-    <dialog id="game-over" class="modal">
-        <h2 class="modal-title" id="game-over-message">Игра окончена</h2>
-        <p class="saved-message" id="saved-message" hidden>Ваш рекорд сохранён</p>
-        <form id="score-form" class="score-form">
-            <label class="visually-hidden" for="player-name">Ваше имя</label>
-            <input id="player-name" name="player-name" type="text" placeholder="Введите имя" maxlength="20" autocomplete="off" required>
-            <button type="submit" id="save-score-btn">Сохранить результат</button>
-        </form>
-        <button type="button" id="game-over-restart-btn" class="restart-button">Начать заново</button>
-    </dialog>
-
     <dialog id="leaderboard" class="modal">
         <div class="modal-header">
             <h2 class="modal-title">Таблица лидеров</h2>
-            <button type="button" class="modal-close" aria-label="Закрыть">✕</button>
+            <button type="button" id="leaderboard-close-btn" class="modal-close" aria-label="Закрыть">✕</button>
         </div>
         <table class="leaderboard-table">
             <thead>

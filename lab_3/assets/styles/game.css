@@ -130,6 +130,66 @@ h1 {
     border-color: #bbada0;
 }
 
+.game-over-title {
+    margin: 0;
+    color: #776e65;
+    font-size: 1.4rem;
+    font-weight: 700;
+}
+
+.save-score {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+    width: 100%;
+}
+
+.save-score input {
+    width: min(220px, 70%);
+    padding: 10px 12px;
+    color: #2c3e50;
+    background: #fff;
+    border: 1px solid #ddd;
+    border-radius: 6px;
+    font: inherit;
+    font-size: 0.9rem;
+    text-align: center;
+}
+
+.save-score input:focus {
+    outline: none;
+    border-color: #bbada0;
+    box-shadow: 0 0 0 3px rgba(187, 173, 160, 0.25);
+}
+
+.save-score input.saved {
+    color: #bbada0;
+    font-weight: 700;
+}
+
+.game-over-overlay .save-button {
+    display: grid;
+    place-items: center;
+    width: 42px;
+    height: 42px;
+    padding: 0;
+}
+
+.save-button img {
+    display: block;
+    width: 20px;
+    height: 20px;
+}
+
+.game-over-overlay .save-button:disabled,
+.game-over-overlay .save-button:disabled:hover {
+    background: #fff;
+    border-color: #ddd;
+    cursor: default;
+    opacity: 0.6;
+}
+
 .cell {
     background: rgba(238, 228, 218, 0.35);
     border-radius: 6px;

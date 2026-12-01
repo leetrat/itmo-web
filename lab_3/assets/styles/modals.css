@@ -84,33 +84,6 @@
     border-radius: 6px;
 }
 
-.saved-message {
-    margin-bottom: 14px;
-    color: #27ae60;
-    font-weight: 600;
-}
-
-.score-form {
-    display: flex;
-    flex-direction: column;
-    gap: 10px;
-    margin-bottom: 10px;
-}
-
-.score-form input {
-    padding: 10px 12px;
-    border: 1px solid #ddd;
-    border-radius: 6px;
-    font-size: 16px;
-    background: #fff;
-}
-
-.score-form input:focus {
-    outline: none;
-    border-color: #3498db;
-    box-shadow: 0 0 0 3px rgba(52, 152, 219, 0.15);
-}
-
 .leaderboard-table {
     width: 100%;
     border-collapse: collapse;
