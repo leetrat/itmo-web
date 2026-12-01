@@ -163,11 +163,6 @@ h1 {
     box-shadow: 0 0 0 3px rgba(187, 173, 160, 0.25);
 }
 
-.save-score input.saved {
-    color: #bbada0;
-    font-weight: 700;
-}
-
 .game-over-overlay .save-button {
     display: grid;
     place-items: center;

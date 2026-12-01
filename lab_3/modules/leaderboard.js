@@ -5,16 +5,20 @@ const elements = {
     dialog: document.getElementById("leaderboard"),
     closeButton: document.getElementById("leaderboard-close-btn"),
     body: document.getElementById("leaderboard-body"),
+    message: document.getElementById("game-over-message"),
+    savePanel: document.getElementById("save-score"),
     nameInput: document.getElementById("player-name"),
     saveButton: document.getElementById("overlay-save-btn"),
 };
 
 export function resetScoreSave() {
+    if (elements.message) elements.message.textContent = "Игра окончена";
+    if (elements.savePanel) elements.savePanel.hidden = false;
+
     if (!elements.nameInput)
         return;
 
     elements.nameInput.value = "";
-    elements.nameInput.classList.remove("saved");
     elements.nameInput.readOnly = false;
 
     if (elements.saveButton)
@@ -36,8 +40,9 @@ function saveScore(getScore) {
         date: new Date().toLocaleDateString("ru-RU"),
     });
 
-    elements.nameInput.value = "Сохранено!";
-    elements.nameInput.classList.add("saved");
+    if (elements.savePanel) elements.savePanel.hidden = true;
+    if (elements.message) elements.message.textContent = "Ваш рекорд сохранен";
+
     elements.nameInput.readOnly = true;
 
     if (elements.saveButton)
