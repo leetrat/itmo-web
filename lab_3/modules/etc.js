@@ -18,9 +18,7 @@ export function clearStorage(onCleared) {
 
   localStorage.clear();
 
-  if (typeof onCleared === "function") {
-    onCleared();
-  }
+  if (typeof onCleared === "function") onCleared();
 }
 
 function showModal(id, title, build) {

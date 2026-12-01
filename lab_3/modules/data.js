@@ -12,9 +12,7 @@ function getStorage() {
 export function loadGame() {
     const storage = getStorage();
 
-    if (!storage) {
-        return null;
-    }
+    if (!storage) return null;
 
     try {
         const raw = storage.getItem(GAME_KEY);
@@ -27,9 +25,7 @@ export function loadGame() {
 export function saveGame(game, history = []) {
     const storage = getStorage();
 
-    if (!storage) {
-        return;
-    }
+    if (!storage) return;
 
     try {
         storage.setItem(GAME_KEY, JSON.stringify({ game, history }));
@@ -39,9 +35,7 @@ export function saveGame(game, history = []) {
 export function clearGame() {
     const storage = getStorage();
 
-    if (!storage) {
-        return;
-    }
+    if (!storage) return;
 
     try {
         storage.removeItem(GAME_KEY);
@@ -51,9 +45,7 @@ export function clearGame() {
 export function loadLeaderboard() {
     const storage = getStorage();
 
-    if (!storage) {
-        return [];
-    }
+    if (!storage) return [];
 
     try {
         const raw = storage.getItem(LEADERBOARD_KEY);
@@ -66,9 +58,7 @@ export function loadLeaderboard() {
 export function addLeaderboardEntry(entry) {
     const storage = getStorage();
 
-    if (!storage) {
-        return [];
-    }
+    if (!storage) return [];
 
     try {
         const entries = loadLeaderboard();
