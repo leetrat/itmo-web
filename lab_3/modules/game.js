@@ -26,7 +26,7 @@ function addRandomTiles(board, count) {
             break;
         }
 
-        next[empty[Math.floor(Math.random() * empty.length)]] = 2;
+        next[empty[Math.floor(Math.random() * empty.length)]] = Math.random() < 0.9 ? 2 : 4;
     }
 
     return next;
